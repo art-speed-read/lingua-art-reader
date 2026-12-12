@@ -1,0 +1,98 @@
+import os
+import sqlite3
+import time
+import requests
+from flask import Flask, request, jsonify
+
+app = Flask(__name__)
+
+# Токен и URL будут браться из настроек Render (Environment Variables)
+BOT_TOKEN = os.environ.get('BOT_TOKEN')
+RENDER_EXTERNAL_URL = os.environ.get('RENDER_EXTERNAL_URL') # Render сам подставит ваш адрес
+
+def init_db():
+    conn = sqlite3.connect('users.db')
+    c = conn.cursor()
+    c.execute('''CREATE TABLE IF NOT EXISTS users
+                 (user_id INTEGER PRIMARY KEY, expires_at INTEGER)''')
+    conn.commit()
+    conn.close()
+
+def send_telegram(method, data):
+    if not BOT_TOKEN:
+        print("ОШИБКА: Токен не задан!")
+        return
+    url = f"https://api.telegram.org/bot{BOT_TOKEN}/{method}"
+    try:
+        requests.post(url, json=data, timeout=5)
+    except Exception as e:
+        print(f"Error: {e}")
+
+@app.route('/', methods=['POST'])
+def telegram_webhook():
+    update = request.get_json()
+    if not update: return "OK", 200
+
+    if "message" in update and "text" in update["message"]:
+        chat_id = update["message"]["chat"]["id"]
+        if update["message"]["text"] == "/start":
+            keyboard = {
+                "inline_keyboard": [
+                    [{"text": "💳 Купить на 1 месяц (50 ⭐)", "callback_data": "buy_month"}],
+                    [{"text": "♾ Купить навсегда (150 ⭐)", "callback_data": "buy_forever"}]
+                ]
+            }
+            send_telegram("sendMessage", {"chat_id": chat_id, "text": "Привет! Выбери тариф:", "reply_markup": keyboard})
+
+    if "callback_query" in update:
+        callback_id = update["callback_query"]["id"]
+        chat_id = update["callback_query"]["message"]["chat"]["id"]
+        data = update["callback_query"]["data"]
+        send_telegram("answerCallbackQuery", {"callback_query_id": callback_id})
+        
+        if data == "buy_month": title, price, payload = "Доступ на 1 месяц", 50, "sub_month"
+        elif data == "buy_forever": title, price, payload = "Доступ навсегда", 150, "sub_forever"
+        else: return "OK", 200
+
+        send_telegram("sendInvoice", {
+            "chat_id": chat_id, "title": title, "description": "Оплата доступа",
+            "payload": payload, "currency": "XTR",
+            "prices": [{"label": title, "amount": price}]
+        })
+
+    if "pre_checkout_query" in update:
+        send_telegram("answerPreCheckoutQuery", {"pre_checkout_query_id": update["pre_checkout_query"]["id"], "ok": True})
+
+    if "message" in update and "successful_payment" in update["message"]:
+        chat_id = update["message"]["chat"]["id"]
+        payload = update["message"]["successful_payment"]["invoice_payload"]
+        expires_at = int(time.time()) + (30*24*60*60) if payload == "sub_month" else 9999999999
+        conn = sqlite3.connect('users.db')
+        c = conn.cursor()
+        c.execute("INSERT OR REPLACE INTO users (user_id, expires_at) VALUES (?, ?)", (chat_id, expires_at))
+        conn.commit(); conn.close()
+        send_telegram("sendMessage", {"chat_id": chat_id, "text": "✅ Оплата прошла! Нажми кнопку 'Открыть читалку'."})
+
+    return "OK", 200
+
+@app.route('/check_access', methods=['GET'])
+def check_access():
+    user_id = request.args.get('user_id')
+    if not user_id: return jsonify({"active": False}), 400
+    conn = sqlite3.connect('users.db')
+    c = conn.cursor()
+    c.execute("SELECT expires_at FROM users WHERE user_id = ?", (user_id,))
+    result = c.fetchone()
+    conn.close()
+    return jsonify({"active": bool(result and result[0] > int(time.time()))})
+
+@app.route('/set_webhook')
+def set_webhook():
+    if not RENDER_EXTERNAL_URL:
+        return "Ошибка: RENDER_EXTERNAL_URL не задан на Render", 500
+    url = f"https://api.telegram.org/bot{BOT_TOKEN}/setWebhook?url={RENDER_EXTERNAL_URL}/"
+    res = requests.get(url)
+    return f"Webhook setup: {res.text}"
+
+# Инициализация БД при старте
+init_db()
