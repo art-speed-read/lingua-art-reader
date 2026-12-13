@@ -35,24 +35,47 @@ def telegram_webhook():
 
     if "message" in update and "text" in update["message"]:
         chat_id = update["message"]["chat"]["id"]
-        if update["message"]["text"] == "/start":
-            keyboard = {
-                "inline_keyboard": [
-                    [{"text": "💳 Купить на 1 месяц (50 ⭐)", "callback_data": "buy_month"}],
-                    [{"text": "♾ Купить навсегда (150 ⭐)", "callback_data": "buy_forever"}]
-                ]
-            }
-            send_telegram("sendMessage", {"chat_id": chat_id, "text": "Привет! Выбери тариф:", "reply_markup": keyboard})
-
+       if update["message"]["text"] == "/start":
+    keyboard = {
+        "inline_keyboard": [
+            [{"text": "💳 Оплатить 490 ₽", "callback_data": "buy_rub"}],
+            [{"text": "⭐ Оплатить Stars (50 XTR)", "callback_data": "buy_month"}],
+            [{"text": "♾ Купить навсегда (150 ⭐)", "callback_data": "buy_forever"}]
+        ]
+    }
+    welcome_text = (
+        "📖 **Добро пожаловать в Lingua Art Reader!**\n\n"
+        "Наш сервис помогает читать тексты на английском, испанском и китайском в 5 раз быстрее.\n\n"
+        "**Что вас ждет:**\n"
+        "✅ Доступ к уникальной читалке (RSVP-метод)\n"
+        "✅ Эстетичные конспекты по искусству\n"
+        "✅ Бот-репетитор и проверка домашек\n\n"
+        "Выберите удобный способ оплаты:"
+    )
+    send_telegram("sendMessage", {
+        "chat_id": chat_id, 
+        "text": welcome_text, 
+        "parse_mode": "Markdown",
+        "reply_markup": keyboard
+    }) 
     if "callback_query" in update:
         callback_id = update["callback_query"]["id"]
         chat_id = update["callback_query"]["message"]["chat"]["id"]
         data = update["callback_query"]["data"]
         send_telegram("answerCallbackQuery", {"callback_query_id": callback_id})
         
-        if data == "buy_month": title, price, payload = "Доступ на 1 месяц", 50, "sub_month"
-        elif data == "buy_forever": title, price, payload = "Доступ навсегда", 150, "sub_forever"
-        else: return "OK", 200
+        if data == "buy_rub":
+           send_telegram("sendMessage", {
+             "chat_id": chat_id, 
+             "text": "⏳ Оплата картой временно недоступна. Пожалуйста, используйте Telegram Stars."
+           })
+           return "OK", 200
+        elif data == "buy_month":
+            title, price, payload = "Доступ на 1 месяц", 50, "sub_month"
+        elif data == "buy_forever":
+            title, price, payload = "Доступ навсегда", 150, "sub_forever"
+        else:
+            return "OK", 200
 
         send_telegram("sendInvoice", {
             "chat_id": chat_id, "title": title, "description": "Оплата доступа",
