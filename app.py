@@ -65,17 +65,17 @@ def telegram_webhook():
         send_telegram("answerCallbackQuery", {"callback_query_id": callback_id})
         
         if data == "buy_rub":
-           send_telegram("sendMessage", {
-             "chat_id": chat_id, 
-             "text": "⏳ Оплата картой временно недоступна. Пожалуйста, используйте Telegram Stars."
-           })
-           return "OK", 200
-        elif data == "buy_month":
-            title, price, payload = "Доступ на 1 месяц", 50, "sub_month"
-        elif data == "buy_forever":
-            title, price, payload = "Доступ навсегда", 150, "sub_forever"
-        else:
-            return "OK", 200
+        send_telegram("sendMessage", {
+            "chat_id": chat_id,
+            "text": "⏳ Оплата картой временно недоступна. Пожалуйста, используйте Telegram Stars."
+            })
+       return "OK", 200
+elif data == "buy_month":
+    title, price, payload = "Доступ на 1 месяц", 50, "sub_month"
+elif data == "buy_forever":
+    title, price, payload = "Доступ навсегда", 150, "sub_forever"
+else:
+    return "OK", 200
 
         send_telegram("sendInvoice", {
             "chat_id": chat_id, "title": title, "description": "Оплата доступа",
