@@ -2,6 +2,7 @@ import os
 import sqlite3
 import time
 import requests
+import threading
 from flask import Flask, request, jsonify
 
 app = Flask(__name__)
@@ -137,6 +138,20 @@ def set_webhook():
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/setWebhook?url={RENDER_EXTERNAL_URL}/"
     res = requests.get(url)
     return f"Webhook setup: {res.text}"
+
+# --- ВСТРОЕННЫЙ БУДИЛЬНИК (САМОПИНГ) ---
+def keep_alive():
+    while True:
+        try:
+            # Сервер стучится сам к себе каждые 10 минут, чтобы Render не усыплял его
+            if RENDER_EXTERNAL_URL:
+                requests.get(f"{RENDER_EXTERNAL_URL}/set_webhook", timeout=10)
+        except Exception as e:
+            print(f"Keep-alive error: {e}")
+        time.sleep(600) # 600 секунд = 10 минут
+
+# Запускаем будильник в фоновом режиме
+threading.Thread(target=keep_alive, daemon=True).start()
 
 # Инициализация БД при старте
 init_db()
