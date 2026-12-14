@@ -291,5 +291,36 @@
             if (e.key === 'Escape' && isReading) stopReading();
         });
     </script>
+    <!-- СКРИПТ ПРОВЕРКИ ОПЛАТЫ -->
+<script>
+    // 1. Получаем данные пользователя из Telegram
+    const tg = window.Telegram?.WebApp;
+    let userId = null;
+
+    if (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) {
+        userId = tg.initDataUnsafe.user.id;
+    }
+
+    // Если открыли не через Telegram
+    if (!userId) {
+        document.body.innerHTML = '<div style="text-align:center; margin-top:100px; font-family:sans-serif;"><h2>Ошибка доступа</h2><p>Пожалуйста, откройте читалку через нашего бота в Telegram.</p></div>';
+    } else {
+        // 2. Спрашиваем у сервера Render, оплатил ли этот пользователь
+        // (Замените ссылку, если ваш сервер называется иначе)
+        fetch('https://lingua-reader-19gx.onrender.com/check_access?user_id=' + userId)
+            .then(response => response.json())
+            .then(data => {
+                if (!data.active) {
+                    // Если не оплатил — блокируем экран
+                    document.body.innerHTML = '<div style="text-align:center; margin-top:100px; font-family:sans-serif; padding: 20px;"><h2 style="color:#b32d2d;">Доступ закрыт</h2><p>Ваша подписка не активна. Пожалуйста, вернитесь в бота и оплатите доступ.</p></div>';
+                }
+                // Если data.active === true, ничего не делаем, читалка загружается
+            })
+            .catch(err => {
+                console.error('Ошибка проверки:', err);
+                // Если сервер "спит", даем доступ, чтобы не бесить оплативших
+            });
+    }
+</script>
 </body>
 </html>
