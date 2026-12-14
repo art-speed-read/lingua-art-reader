@@ -2,9 +2,8 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Скорочтение RSVP (Compact Panel)</title>
-    <!-- ⚠️ ОБЯЗАТЕЛЬНО: Подключаем скрипт Telegram для Mini Apps -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Скорочтение RSVP</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <style>
         body {
@@ -20,15 +19,23 @@
             overflow: hidden;
         }
 
-        /* ЭКРАН ВВОДА */
+        /* Контейнеры для экранов */
         #setup-screen {
             text-align: center;
-            width: 80%;
+            width: 90%;
             max-width: 600px;
             display: flex;
             flex-direction: column;
             gap: 20px;
         }
+        #reader-screen {
+            display: none;
+            width: 100%;
+            height: 100%;
+            position: relative;
+        }
+
+        /* Элементы ввода */
         textarea {
             width: 100%;
             height: 150px;
@@ -51,39 +58,16 @@
             border-radius: 5px;
             transition: 0.3s;
         }
-        button:hover { background-color: #4a3426; }
         
-        /* ЭКРАН ЧТЕНИЯ */
-        #reader-screen {
-            display: none;
-            width: 100%;
-            height: 100%;
-            position: relative;
-        }
-        
-        /* Горизонтальные линии */
-        .horiz-line {
-            position: absolute;
-            width: 100%;
-            height: 1px;
-            background-color: #d1ccc4;
-            left: 0;
-        }
+        /* Линии и засечки */
+        .horiz-line { position: absolute; width: 100%; height: 1px; background-color: #d1ccc4; left: 0; }
         .line-top { top: 35%; }
         .line-bottom { top: 65%; }
-
-        /* ВЕРТИКАЛЬНЫЕ ЗАСЕЧКИ */
-        .vert-tick {
-            position: absolute;
-            width: 1px;
-            height: 30px; 
-            background-color: #a09c95;
-            left: 35%; 
-        }
+        .vert-tick { position: absolute; width: 1px; height: 30px; background-color: #a09c95; left: 35%; }
         .tick-top { top: 35%; }
         .tick-bottom { top: calc(65% - 30px); }
 
-        /* КОНТЕЙНЕР ДЛЯ СЛОВА */
+        /* Слово */
         #word-container {
             position: absolute;
             top: 50%;
@@ -97,29 +81,11 @@
             font-size: 1.2rem;
             transition: font-size 0.1s ease-out;
         }
-        
-        #word-prefix {
-            flex: 1;
-            text-align: right;
-            white-space: nowrap;
-            overflow: hidden;
-        }
-        
-        .red-letter {
-            color: #b32d2d;
-            flex: 0 0 auto;
-            text-align: center;
-            z-index: 2;
-        }
-        
-        #word-suffix {
-            flex: 1;
-            text-align: left;
-            white-space: nowrap;
-            overflow: hidden;
-        }
+        #word-prefix { flex: 1; text-align: right; white-space: nowrap; overflow: hidden; }
+        .red-letter { color: #b32d2d; flex: 0 0 auto; text-align: center; z-index: 2; }
+        #word-suffix { flex: 1; text-align: left; white-space: nowrap; overflow: hidden; }
 
-        /* ПАНЕЛЬ СКОРОСТИ */
+        /* Панель скорости */
         #speed-panel {
             position: absolute;
             right: 15px;
@@ -130,29 +96,11 @@
             gap: 6px;
             align-items: center;
         }
-        .speed-option {
-            font-size: 0.8rem;
-            color: #a09c95;
-            cursor: pointer;
-            transition: 0.2s;
-            padding: 2px 4px;
-            font-family: sans-serif;
-        }
-        .speed-option:hover { color: #2b1d14; }
-        .speed-option.active {
-            color: #2b1d14;
-            font-weight: bold;
-            border-bottom: 1px solid #2b1d14;
-        }
-        
-        .speed-label {
-            font-size: 0.65rem;
-            color: #a09c95;
-            font-family: sans-serif;
-            margin-top: 2px;
-            text-align: center;
-        }
+        .speed-option { font-size: 0.8rem; color: #a09c95; cursor: pointer; padding: 2px 4px; font-family: sans-serif; }
+        .speed-option.active { color: #2b1d14; font-weight: bold; border-bottom: 1px solid #2b1d14; }
+        .speed-label { font-size: 0.65rem; color: #a09c95; font-family: sans-serif; margin-top: 2px; text-align: center; }
 
+        /* Кнопка выйти */
         .stop-btn {
             position: absolute;
             bottom: 40px;
@@ -164,58 +112,58 @@
             font-size: 12px;
             padding: 6px 15px;
         }
-        .stop-btn:hover { background: #a09c95; color: white; }
 
-        /* Скрываем контент до проверки */
-        #main-content { display: none; }
-        #loading { text-align: center; font-family: sans-serif; margin-top: 100px; }
+        /* Экран загрузки и ошибки */
+        #loading-screen { text-align: center; font-family: sans-serif; }
+        #error-screen { display: none; text-align: center; font-family: sans-serif; padding: 20px; }
     </style>
 </head>
 <body>
 
-    <!-- Экран загрузки (пока идет проверка) -->
-    <div id="loading">
+    <!-- 1. ЭКРАН ЗАГРУЗКИ -->
+    <div id="loading-screen">
         <h2>Загрузка...</h2>
-        <p>Проверяем ваш доступ...</p>
+        <p>Проверяем доступ...</p>
     </div>
 
-    <!-- Весь основной контент спрятан в этот блок -->
-    <div id="main-content">
-        <!-- Экран ввода -->
-        <div id="setup-screen">
-            <h2 style="font-weight: normal;">Вставьте текст для скорочтения</h2>
-            <textarea id="text-input" placeholder="Вставьте сюда ваш текст..."></textarea>
-            <button onclick="startReading()">Начать чтение</button>
+    <!-- 2. ЭКРАН ОШИБКИ (Если нет подписки) -->
+    <div id="error-screen">
+        <h2 style="color:#b32d2d;">Доступ закрыт</h2>
+        <p id="error-message">Ваша подписка не активна. Пожалуйста, вернитесь в бота и оплатите доступ.</p>
+    </div>
+
+    <!-- 3. ОСНОВНОЙ ИНТЕРФЕЙС (Скрыт по умолчанию) -->
+    <div id="setup-screen" style="display: none;">
+        <h2 style="font-weight: normal;">Вставьте текст для скорочтения</h2>
+        <textarea id="text-input" placeholder="Вставьте сюда ваш текст..."></textarea>
+        <button onclick="startReading()">Начать чтение</button>
+    </div>
+
+    <div id="reader-screen">
+        <div class="horiz-line line-top"></div>
+        <div class="horiz-line line-bottom"></div>
+        <div class="vert-tick tick-top"></div>
+        <div class="vert-tick tick-bottom"></div>
+        
+        <div id="word-container">
+            <span id="word-prefix"></span><span id="word-focus" class="red-letter"></span><span id="word-suffix"></span>
+        </div>
+        
+        <div id="speed-panel">
+            <div class="speed-option" data-speed="250" onclick="setSpeed(this)">250</div>
+            <div class="speed-option" data-speed="300" onclick="setSpeed(this)">300</div>
+            <div class="speed-option" data-speed="400" onclick="setSpeed(this)">400</div>
+            <div class="speed-option active" data-speed="500" onclick="setSpeed(this)">500</div>
+            <div class="speed-option" data-speed="700" onclick="setSpeed(this)">700</div>
+            <div class="speed-option" data-speed="1000" onclick="setSpeed(this)">1000</div>
+            <div class="speed-label">слов/мин</div>
         </div>
 
-        <!-- Экран чтения -->
-        <div id="reader-screen">
-            <div class="horiz-line line-top"></div>
-            <div class="horiz-line line-bottom"></div>
-            
-            <div class="vert-tick tick-top"></div>
-            <div class="vert-tick tick-bottom"></div>
-            
-            <div id="word-container">
-                <span id="word-prefix"></span><span id="word-focus" class="red-letter"></span><span id="word-suffix"></span>
-            </div>
-            
-            <div id="speed-panel">
-                <div class="speed-option" data-speed="250" onclick="setSpeed(this)">250</div>
-                <div class="speed-option" data-speed="300" onclick="setSpeed(this)">300</div>
-                <div class="speed-option" data-speed="400" onclick="setSpeed(this)">400</div>
-                <div class="speed-option active" data-speed="500" onclick="setSpeed(this)">500</div>
-                <div class="speed-option" data-speed="700" onclick="setSpeed(this)">700</div>
-                <div class="speed-option" data-speed="1000" onclick="setSpeed(this)">1000</div>
-                <div class="speed-label">слов/мин</div>
-            </div>
-
-            <button class="stop-btn" onclick="stopReading()">Выйти (Esc)</button>
-        </div>
+        <button class="stop-btn" onclick="stopReading()">Выйти (Esc)</button>
     </div>
 
     <script>
-        // --- 1. ЛОГИКА ЧИТАЛКИ ---
+        // --- ЛОГИКА ЧИТАЛКИ ---
         let words = [];
         let currentIndex = 0;
         let timerId = null; 
@@ -288,45 +236,47 @@
             if (e.key === 'Escape' && isReading) stopReading();
         });
 
-        // --- 2. СКРИПТ ПРОВЕРКИ ОПЛАТЫ ---
+        // --- ЖЕСТКИЙ ЗАМОК (ПРОВЕРКА ОПЛАТЫ) ---
         const tg = window.Telegram?.WebApp;
-        let userId = null;
+        
+        // Разворачиваем на весь экран и задаем цвет шапки (опционально)
+        if (tg) {
+            tg.expand();
+            tg.setHeaderColor('#f7f5f0');
+        }
 
+        let userId = null;
         if (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) {
             userId = tg.initDataUnsafe.user.id;
         }
 
-        function showError(message) {
-            document.getElementById('loading').style.display = 'none';
-            document.getElementById('main-content').innerHTML = `<div style="text-align:center; margin-top:100px; font-family:sans-serif; padding: 20px;">
-                <h2 style="color:#b32d2d;">Доступ закрыт</h2>
-                <p>${message}</p>
-            </div>`;
-            document.getElementById('main-content').style.display = 'block';
+        function showError(msg) {
+            document.getElementById('loading-screen').style.display = 'none';
+            document.getElementById('error-message').innerText = msg;
+            document.getElementById('error-screen').style.display = 'block';
         }
 
         if (!userId) {
             showError("Пожалуйста, откройте читалку через нашего бота в Telegram.");
         } else {
+            // Стучимся на Render
             fetch('https://lingua-reader-19gx.onrender.com/check_access?user_id=' + userId)
                 .then(response => response.json())
                 .then(data => {
-                    if (!data.active) {
-                        showError("Ваша подписка не активна. Пожалуйста, вернитесь в бота и оплатите доступ.");
+                    if (data.active) {
+                        // Если оплачено — показываем читалку
+                        document.getElementById('loading-screen').style.display = 'none';
+                        document.getElementById('setup-screen').style.display = 'flex';
                     } else {
-                        // ДОСТУП РАЗРЕШЕН: Показываем интерфейс
-                        document.getElementById('loading').style.display = 'none';
-                        document.getElementById('main-content').style.display = 'block';
-                        tg.expand(); // Разворачиваем на весь экран в Telegram
+                        // Если НЕ оплачено — блокируем
+                        showError("Ваша подписка не активна. Пожалуйста, вернитесь в бота и оплатите доступ.");
                     }
                 })
                 .catch(err => {
+                    // Если сервер упал или нет связи — БЛОКИРУЕМ (чтобы не давали бесплатный доступ)
                     console.error('Ошибка проверки:', err);
-                    // Если сервер не отвечает, временно показываем читалку
-                    document.getElementById('loading').style.display = 'none';
-                    document.getElementById('main-content').style.display = 'block';
+                    showError("Ошибка соединения с сервером. Попробуйте позже.");
                 });
-        }
     </script>
 </body>
 </html>
